@@ -2,7 +2,15 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import pytest
 from loader import Txn
-from rules import check
+from pathlib import Path
+from dataclasses import replace
+from config import load_config
+from rules import check as _check
+
+CFG = load_config(Path(__file__).parent.parent / "config.json")
+
+def check(t, everyone, cfg=CFG):
+    return _check(t, everyone, cfg)
 
 T0 = datetime(2026, 12, 21, 9, tzinfo=timezone.utc)
 
@@ -44,3 +52,8 @@ def test_r2_unreadable_deposit_time_cannot_be_ruled_out():
 def test_data_problem_and_multiple_reasons_are_all_reported():
     t = txn(amount="6000", problems=["bad thing"])
     assert codes(t, txn("D", "deposit")) == ["DATA", "R1", "R2"]
+
+def test_rules_and_reasons_follow_config():
+    c = replace(CFG, limit=Decimal("50"), window=timedelta(hours=2))
+    found = check(txn(when=T0 + timedelta(hours=3)), [txn("D", "deposit")], c)
+    assert [f.code for f in found] == ["R1"] and "50 USD limit" in found[0].reason

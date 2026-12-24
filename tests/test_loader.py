@@ -1,7 +1,14 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 import pytest
-from loader import load
+from pathlib import Path
+from config import load_config
+from loader import load as _load
+
+CFG = load_config(Path(__file__).parent.parent / "config.json")
+
+def load(path):
+    return _load(path, CFG)
 
 HEAD = "txn_id,client_id,type,amount,currency,timestamp,note\n"
 
@@ -49,3 +56,11 @@ def test_missing_header_rejected(tmp_path):
     p = tmp_path / "t.csv"; p.write_text("a,b\n1,2\n")
     with pytest.raises(ValueError):
         load(p)
+
+def test_size_limits(tmp_path):
+    from dataclasses import replace
+    r = "A,C,deposit,5,USD,2026-12-22T10:00:00Z,x"
+    p = tmp_path / "t.csv"; p.write_text(HEAD + r + "\n" + r + "\n")
+    for small in (replace(CFG, max_rows=1), replace(CFG, max_bytes=10)):
+        with pytest.raises(ValueError):
+            _load(p, small)

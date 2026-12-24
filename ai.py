@@ -6,11 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from http.client import HTTPException
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from rules import Finding
 
-URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 OWNERS = ("client", "third_party", "unclear", "not_stated")
 
 NOTES_PROMPT = """You read payment notes for an operations team. The input is a JSON list of notes.
@@ -35,6 +34,15 @@ class AIError(Exception):
     pass
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    """A redirect would resend the API key to another address, so refuse it."""
+    def redirect_request(self, *args):
+        return None
+
+
+_open = build_opener(_NoRedirect).open
+
+
 @dataclass
 class Reading:
     owner: str
@@ -53,10 +61,8 @@ def load_key(path=".env"):
     return None
 
 
-def gemini(key, model=None):
+def gemini(key, cfg):
     """Return ask(system, user, schema) -> text. Errors never include the key."""
-    model = model or os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
-
     def ask(system, user, schema):
         config = {"temperature": 0}
         if schema:
@@ -64,11 +70,11 @@ def gemini(key, model=None):
         body = json.dumps({"systemInstruction": {"parts": [{"text": system}]},
                            "contents": [{"role": "user", "parts": [{"text": user}]}],
                            "generationConfig": config}).encode()
-        request = Request(URL.format(model), body,
+        request = Request(f"{cfg.base_url}/models/{cfg.model}:generateContent", body,
                           {"Content-Type": "application/json", "x-goog-api-key": key})
-        for attempt in range(3):
+        for attempt in range(cfg.attempts):
             try:
-                with urlopen(request, timeout=60) as response:
+                with _open(request, timeout=cfg.timeout) as response:
                     parts = json.load(response)["candidates"][0]["content"]["parts"]
                 return "".join(p.get("text", "") for p in parts if not p.get("thought"))
             except HTTPError as e:
@@ -79,7 +85,7 @@ def gemini(key, model=None):
                 problem, retry = "unexpected response", False
             if not retry:
                 break
-            if attempt < 2:
+            if attempt < cfg.attempts - 1:
                 time.sleep(2 ** (attempt + 1))
         raise AIError(f"Gemini request failed: {problem}") from None
     return ask

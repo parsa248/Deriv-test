@@ -1,11 +1,12 @@
 """Step 1: read the CSV. Bad data is recorded as a problem, never guessed."""
 import csv
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
 COLUMNS = ["txn_id", "client_id", "type", "amount", "currency", "timestamp", "note"]
-MIN_AMOUNT, MAX_AMOUNT = Decimal("0.00000001"), Decimal("1000000000000")
 
 
 @dataclass
@@ -21,12 +22,12 @@ class Txn:
     problems: list[str] = field(default_factory=list)
 
 
-def _amount(text):
+def _amount(text, cfg):
     try:
         value = Decimal(text)
     except InvalidOperation:
         return None
-    return value if value.is_finite() and MIN_AMOUNT <= value <= MAX_AMOUNT else None
+    return value if value.is_finite() and cfg.min_amount <= value <= cfg.max_amount else None
 
 
 def _when(text):
@@ -37,7 +38,7 @@ def _when(text):
         return None
 
 
-def _parse(raw, line):
+def _parse(raw, line, cfg):
     problems = []
     extra = raw.get(None) or []
     if extra or any(raw[c] is None for c in COLUMNS):
@@ -45,7 +46,7 @@ def _parse(raw, line):
     v = {c: (raw[c] or "").strip() for c in COLUMNS}
     if extra:
         v["note"] = ",".join([v["note"], *extra])
-    amount, when = _amount(v["amount"]), _when(v["timestamp"])
+    amount, when = _amount(v["amount"], cfg), _when(v["timestamp"])
     if not v["txn_id"]:
         problems.append("transaction ID is missing")
     if not v["client_id"]:
@@ -60,12 +61,18 @@ def _parse(raw, line):
                v["currency"].upper(), when, v["note"], [line], problems)
 
 
-def load(path):
+def load(path, cfg):
+    if Path(path).stat().st_size > cfg.max_bytes:
+        raise ValueError("file is larger than the configured limit")
     with open(path, newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         if reader.fieldnames != COLUMNS:
             raise ValueError(f"CSV header must be: {','.join(COLUMNS)}")
-        parsed = [_parse(raw, reader.line_num) for raw in reader]
+        parsed = []
+        for raw in reader:
+            if len(parsed) == cfg.max_rows:
+                raise ValueError("file has more rows than the configured limit")
+            parsed.append(_parse(raw, reader.line_num, cfg))
 
     def content(t):
         return (t.txn_id, t.client_id, t.type, t.amount, t.currency, t.when, t.note)
@@ -77,8 +84,8 @@ def load(path):
         else:
             unique[content(t)] = t
     result = list(unique.values())
-    ids = [t.txn_id for t in result]
+    ids = Counter(t.txn_id for t in result)
     for t in result:
-        if t.txn_id and ids.count(t.txn_id) > 1:
+        if t.txn_id and ids[t.txn_id] > 1:
             t.problems.insert(0, "same transaction ID appears with different details")
     return result

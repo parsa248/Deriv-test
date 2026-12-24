@@ -1,7 +1,11 @@
 import json
 import pytest
 import ai
+from pathlib import Path
+from config import load_config
 from ai import AIError, read_notes, to_findings
+
+CFG = load_config(Path(__file__).parent.parent / "config.json")
 
 def fake(*items):
     return lambda system, user, schema: json.dumps(list(items))
@@ -58,20 +62,41 @@ def test_http_error_never_contains_key(monkeypatch):
     def boom(req, timeout):
         assert "SECRET" not in req.full_url
         raise OSError("failed with SECRET")
-    monkeypatch.setattr(ai, "urlopen", boom)
+    monkeypatch.setattr(ai, "_open", boom)
     monkeypatch.setattr(ai.time, "sleep", lambda s: None)
     with pytest.raises(AIError) as e:
-        ai.gemini("SECRET")("s", "u", {})
+        ai.gemini("SECRET", CFG)("s", "u", {})
     assert "SECRET" not in str(e.value) and e.value.__suppress_context__
 
 def test_dropped_response_becomes_ai_error(monkeypatch):
     from http.client import IncompleteRead
     def drop(req, timeout):
         raise IncompleteRead(b"")
-    monkeypatch.setattr(ai, "urlopen", drop)
+    monkeypatch.setattr(ai, "_open", drop)
     monkeypatch.setattr(ai.time, "sleep", lambda s: None)
     with pytest.raises(AIError):
-        ai.gemini("k")("s", "u", {})
+        ai.gemini("k", CFG)("s", "u", {})
 
 def test_boolean_ref_rejected():
     assert read_notes(["Own", "Own"], fake(item(ref=True))) == [None, None]
+
+def test_redirect_is_refused_so_key_cannot_leak():
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from urllib.request import Request
+    hits = []
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            hits.append(self.path); self.send_response(302)
+            self.send_header("Location", "/elsewhere"); self.end_headers()
+        def do_GET(self):
+            hits.append(self.path); self.send_response(200); self.end_headers()
+        def log_message(self, *a): pass
+    server = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(OSError):
+            ai._open(Request(f"http://127.0.0.1:{server.server_port}/a", b"x", {"x-goog-api-key": "k"}), timeout=5)
+    finally:
+        server.shutdown(); server.server_close()
+    assert hits == ["/a"]

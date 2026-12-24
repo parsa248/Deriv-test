@@ -1,0 +1,33 @@
+{
+  "rules": {
+    "base_currency": "USD",
+    "limit": "5000",
+    "window_hours": 24,
+    "rates": {"USD": "1", "EUR": "1.10", "GBP": "1.25"}
+  },
+  "input": {
+    "csv": "data/transactions.csv",
+    "max_bytes": 5000000,
+    "max_rows": 5000,
+    "min_amount": "0.00000001",
+    "max_amount": "1000000000000"
+  },
+  "output": {"dir": "output", "audit_log": "audit.log"},
+  "ai": {
+    "base_url": "https://generativelanguage.googleapis.com/v1beta",
+    "model": "gemini-flash-latest",
+    "timeout_seconds": 60,
+    "attempts": 3,
+    "summary_max_words": 80
+  },
+  "privacy": {
+    "safe_words": [
+      "a", "account", "accounts", "and", "back", "bank", "belongs", "brother", "brother's", "business", "by",
+      "card", "client", "client's", "company", "customer", "deposit", "e-wallet", "else", "employer", "employer's",
+      "father", "father's", "for", "friend", "friend's", "from", "her", "his", "husband", "husband's", "in", "is",
+      "joint", "mother", "mother's", "my", "not", "of", "own", "owned", "paid", "parent", "parent's", "partner",
+      "partner's", "personal", "same", "says", "sent", "sister", "sister's", "someone", "the", "their", "this", "to",
+      "transfer", "urgent", "using", "via", "wallet", "wife", "wife's", "with", "withdrawal"
+    ]
+  }
+}
