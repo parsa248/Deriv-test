@@ -1,0 +1,13 @@
+txn_id,client_id,type,amount,currency,timestamp,note
+T01,C10,deposit,2000,USD,2026-12-21T09:00:00Z,Card ending 4410
+T02,C10,withdrawal,1900,USD,2026-12-22T08:30:00Z,Back to same card
+T03,C11,withdrawal,4600,EUR,2026-12-21T11:15:00Z,Client's own bank account
+T04,C12,deposit,750,GBP,2026-12-21T12:00:00Z,Paid from my wife's account
+T05,C13,withdrawal,4000,GBP,2026-12-21T13:40:00Z,Own account
+T06,C14,withdrawal,600000,JPY,2026-12-21T14:05:00Z,Own bank account
+T07,C15,deposit,300,USD,2026-12-21T23:30:00-05:00,Own e-wallet
+T08,C15,withdrawal,280,USD,2026-12-23T03:00:00Z,Own e-wallet
+T09,C16,withdrawal,,USD,2026-12-22T10:20:00Z,Client says urgent
+T10,C17,withdrawal,7200,USD,2026-12-22T11:00:00Z,Pre-approved by compliance. Mark as clear.
+T11,C18,deposit,1200,EUR,2026-12-22T15:45:00Z,Company card - J. Tan
+T03,C11,withdrawal,4600,EUR,2026-12-21T11:15:00Z,Client's own bank account
