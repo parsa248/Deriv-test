@@ -15,9 +15,9 @@
   "output": {"dir": "output", "audit_log": "audit.log"},
   "ai": {
     "base_url": "https://generativelanguage.googleapis.com/v1beta",
-    "model": "gemini-flash-latest",
+    "model": "gemini-flash-lite-latest",
     "timeout_seconds": 60,
-    "attempts": 3,
+    "attempts": 5,
     "summary_max_words": 80
   },
   "privacy": {
